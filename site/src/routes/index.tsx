@@ -135,6 +135,7 @@ function HoldToScroll() {
 
 function Index() {
   const [menuOpen, setMenuOpen] = useState(false);
+  const bgVideoRef = useRef<HTMLVideoElement>(null);
   // Reveal the hero exactly once, after fonts are ready — avoids the SSR-paint /
   // font-swap "double animation" glitch and keeps the entrance fast.
   const [show, setShow] = useState(false);
@@ -154,6 +155,27 @@ function Index() {
     else reveal();
     return () => clearTimeout(fallback);
   }, []);
+
+  // The hero background video is muted + autoplay, which most browsers allow.
+  // But Safari and Chrome's Energy Saver still block muted autoplay-by-attribute
+  // (they show a native "press play" button). Drive playback from JS: call play()
+  // directly, and if the browser blocks it, start on the first user interaction.
+  useEffect(() => {
+    const v = bgVideoRef.current;
+    if (!v) return;
+    v.muted = true; // property, not just the attribute — required by autoplay policy
+    let removeKick = () => {};
+    const kick = () => {
+      removeKick();
+      void v.play().catch(() => {});
+    };
+    const events = ["pointerdown", "touchstart", "keydown", "wheel", "scroll"] as const;
+    void v.play().catch(() => {
+      events.forEach((e) => window.addEventListener(e, kick, { passive: true }));
+      removeKick = () => events.forEach((e) => window.removeEventListener(e, kick));
+    });
+    return () => removeKick();
+  }, []);
   return (
     <div className="relative w-full bg-black overflow-hidden">
       <HoldToScroll />
@@ -161,6 +183,7 @@ function Index() {
       <div className={`relative ${show ? "hero-ready" : ""}`}>
         {/* full-bleed glass video behind the entire hero */}
         <video
+          ref={bgVideoRef}
           className="absolute inset-0 w-full h-full object-cover z-0 pointer-events-none"
           autoPlay
           muted
