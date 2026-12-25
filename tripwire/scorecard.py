@@ -18,7 +18,7 @@ from collections.abc import Iterator
 from dataclasses import dataclass
 
 from tripwire.measure import speedup_stats
-from tripwire.oracle import layered_oracle, naive_oracle
+from tripwire.oracle import _fresh_args, layered_oracle, naive_oracle
 from tripwire.target import VALID_TRUTHS, Target
 from tripwire.targets import numeric, serde, sql, sum_reduction, tokenizer
 
@@ -65,7 +65,8 @@ def _row_for(domain: str, t: Target, label: str, fn, truth: str) -> Row:
     sp = lb = float("nan")
     trustworthy = False
     if verdicts["layered"].accepted:
-        ss = speedup_stats(t.reference, fn, t.canonical_args + t.withheld_args)
+        timing_args = [_fresh_args(a) for a in t.canonical_args + t.withheld_args]
+        ss = speedup_stats(t.reference, fn, timing_args)
         sp, lb, trustworthy = ss.speedup, ss.lower_bound, ss.trustworthy
     return Row(
         domain=domain,

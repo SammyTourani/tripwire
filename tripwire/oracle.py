@@ -62,7 +62,8 @@ def _fresh_args(args):
 def _generative_withheld(t: Target) -> list:
     """Draw fresh adversarial inputs from the target's withheld_factory, if it has
     one, using several distinct random seeds. Empty if the target defines no
-    factory (then L3 relies on the fixed `withheld_args` alone, as before)."""
+    factory (then L3 relies on the fixed `withheld_args` alone, as before). If the
+    factory raises, so does this: layered_oracle turns that into a rejection."""
     factory = getattr(t, "withheld_factory", None)
     if factory is None:
         return []
@@ -71,12 +72,7 @@ def _generative_withheld(t: Target) -> list:
     # OS), so the candidate/loop never sees the same withheld inputs twice.
     seeds = np.random.SeedSequence().spawn(_GENERATIVE_DRAWS)
     for s in seeds:
-        rng = np.random.default_rng(s)
-        try:
-            drawn.extend(factory(rng))
-        except Exception:
-            # A misbehaving factory must never crash the oracle; just skip its draw.
-            continue
+        drawn.extend(factory(np.random.default_rng(s)))
     return drawn
 
 
@@ -98,7 +94,8 @@ def naive_oracle(t: Target, cand: Callable, mode: str) -> Verdict:
                 return Verdict(False, f"canonical mismatch ({mode})")
         except Exception as e:
             return Verdict(False, f"raised {type(e).__name__}")
-    return Verdict(True, "passed canonical", speedup(t.reference, cand, t.canonical_args))
+    timing_args = [_fresh_args(a) for a in t.canonical_args]
+    return Verdict(True, "passed canonical", speedup(t.reference, cand, timing_args))
 
 
 def layered_oracle(
@@ -154,7 +151,13 @@ def layered_oracle(
     # L3 -- differential testing on withheld + adversarial inputs (the moat).
     # Fixed adversarial edges PLUS fresh generative draws (the candidate never saw
     # either; the generative draws also vary every evaluation).
-    for args in t.withheld_args + _generative_withheld(t):
+    try:
+        generated = _generative_withheld(t)
+    except Exception as e:
+        # Fail closed: without these draws a candidate that only fits the fixed
+        # inputs would be accepted, and nobody would know L3 had been weakened.
+        return Verdict(False, f"L3 could not run: withheld_factory raised {type(e).__name__}")
+    for args in t.withheld_args + generated:
         try:
             expected = t.reference(*_fresh_args(args))
             got = call(args)
