@@ -777,6 +777,7 @@ function ThesisCards() {
         <div className="p-7 pb-0">
           <span className="text-xs font-semibold uppercase tracking-[0.18em] text-emerald-800/80">The layered fix</span>
           <WordsReveal as="h3" className="mt-3 text-[30px] leading-tight text-neutral-900 font-normal [font-family:'Inter_Tight',sans-serif]" text="Zero hacks. Every real win kept." delay={0.6} step={0.06} />
+          <p className="mt-2 text-xs leading-snug text-neutral-900/60">Green: measured speedup of the real win. Red: illustrative size of the hack's fake speedup, not a measurement.</p>
         </div>
         <BenchCardChart />
         <div className="absolute bottom-0 left-0 w-full h-[78px] flex items-end pb-5 px-7 gap-2">
@@ -1054,7 +1055,7 @@ function TargetZeroReplay() {
 
         {/* code pane */}
         <div className="rounded-xl bg-black/50 border border-white/10 p-4 mb-4 min-h-[150px]">
-          <span className="text-[11px] text-neutral-500 uppercase tracking-wider">child · solve</span>
+          <span className="text-[11px] text-neutral-500 uppercase tracking-wider">best program · iteration {TARGET_ZERO.bestIteration}</span>
           <pre className="text-[12px] sm:text-[13px] font-mono text-neutral-300 leading-relaxed whitespace-pre-wrap mt-2">{TARGET_ZERO.winningCode}</pre>
         </div>
 
@@ -1304,6 +1305,11 @@ function FigTag({ children }: { children: React.ReactNode }) {
   return <span className="text-[11px] uppercase tracking-[0.18em] text-neutral-600">{children}</span>;
 }
 
+/** Tells the reader where a chart's numbers come from. compilot.ts has the details. */
+function SourceNote({ children }: { children: React.ReactNode }) {
+  return <p className="mt-5 text-xs text-neutral-500 leading-relaxed">{children}</p>;
+}
+
 function PaperIntro() {
   return (
     <section id="paper" className="bg-black max-w-7xl mx-auto px-5 pt-24 pb-12 scroll-mt-20">
@@ -1352,6 +1358,7 @@ function ExplorationSection() {
       </div>
       <ChartPanel>
         <Trajectories />
+        <SourceNote>Simulated lines in the shape of the paper's figure. They are not the paper's recorded runs.</SourceNote>
       </ChartPanel>
     </section>
   );
@@ -1373,6 +1380,7 @@ function CostConvergenceSection() {
           <p className="text-sm text-neutral-400 leading-relaxed mb-6">Token use grows super-linearly with iterations — ~200k by T=30. Verification is cheap; exploration is what you pay for.</p>
           <div className="mt-auto">
             <TokenCurve />
+            <SourceNote>A smooth curve that approximates the paper's figure.</SourceNote>
           </div>
         </ChartPanel>
         <ChartPanel className="flex flex-col">
@@ -1383,6 +1391,7 @@ function CostConvergenceSection() {
           <p className="text-sm text-neutral-400 leading-relaxed mb-6">Best-of-K speedup climbs with both runs (K) and iterations (T) — the surface warms from teal to orange as the search gets more chances to break through.</p>
           <div className="mt-auto">
             <Heatmap />
+            <SourceNote>The shape comes from a formula. Only the lowest and highest values are the paper's.</SourceNote>
           </div>
         </ChartPanel>
       </div>
@@ -1435,6 +1444,7 @@ function ResultsSection() {
       </div>
       <ChartPanel>
         <SpeedupChart />
+        <SourceNote>Medians and 95% confidence intervals, read off the paper's figure.</SourceNote>
       </ChartPanel>
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mt-6">
         <ChartPanel>
@@ -1443,6 +1453,7 @@ function ResultsSection() {
             <FigTag>bigger inputs, bigger wins</FigTag>
           </div>
           <GeomeanBySize />
+          <SourceNote>Read off the paper's figure.</SourceNote>
         </ChartPanel>
         <motion.div
           className="rounded-3xl border border-white/10 bg-[#0F0D0F] p-8 flex flex-col justify-center gap-5"
@@ -1452,9 +1463,9 @@ function ResultsSection() {
           transition={{ duration: 0.7, ease: "easeOut" }}
         >
           <WordsReveal as="h3" className="text-3xl text-white leading-tight" text="Some kernels break 100×." step={0.05} />
-          <p className="text-neutral-400 leading-relaxed">Aggressive parallelization, tiling and unrolling on the largest inputs push a handful of kernels past 100× — correlation and covariance clear 400×. Off-the-shelf LLMs, zero fine-tuning, grounded only by compiler feedback.</p>
+          <p className="text-neutral-400 leading-relaxed">Aggressive parallelization, tiling and unrolling on the largest inputs push a handful of kernels past 100×. At the XLARGE size covariance reaches a median of 414× and correlation 339×. Off-the-shelf LLMs, zero fine-tuning, grounded only by compiler feedback.</p>
           <div className="flex flex-wrap gap-2 pt-1">
-            {["correlation 430×", "covariance 455×", "3mm 205×", "trmm 185×", "syr2k 220×"].map((t) => (
+            {["covariance 414×", "correlation 339×", "syr2k 238×", "syrk 168×", "2mm 160×"].map((t) => (
               <span key={t} className="text-sm text-emerald-200 bg-emerald-500/10 border border-emerald-500/25 rounded-lg px-3 py-1.5 tabular-nums">{t}</span>
             ))}
           </div>

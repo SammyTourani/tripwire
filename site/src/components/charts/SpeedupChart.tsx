@@ -9,8 +9,8 @@ const X0 = 64;
 const X1 = 1384;
 const Y0 = 28;
 const Y1 = 470;
-const MIN = 1;
-const MAX = 500;
+const MIN = 0.7; // below 1, as in the paper, so a kernel with no speedup still gets a bar
+const MAX = 1000;
 const ys = (v: number) => Y1 - logFrac(v, MIN, MAX) * (Y1 - Y0);
 
 const groupW = (X1 - X0) / SPEEDUP_BARS.length;
@@ -38,11 +38,11 @@ export default function SpeedupChart() {
             const gx = X0 + g * groupW + groupW * 0.11;
             return (
               <g key={bench.name}>
-                {bench.values.map((v, i) => {
+                {bench.bars.map(([v, lo, hi], i) => {
                   const h = Y1 - ys(v);
                   const x = gx + i * barW;
-                  const top = ys(v + bench.err[i]);
-                  const bottom = ys(Math.max(1.02, v - bench.err[i]));
+                  const top = ys(hi);
+                  const bottom = ys(lo);
                   return (
                     <g key={i}>
                       <motion.rect
@@ -54,7 +54,7 @@ export default function SpeedupChart() {
                         animate={inView ? { height: h, y: ys(v) } : { height: 0, y: Y1 }}
                         transition={{ duration: 0.6, delay: 0.2 + g * 0.018 + i * 0.04, ease: "easeOut" }}
                       />
-                      {bench.err[i] > 0.05 && h > 14 && (
+                      {hi - lo > 0.1 && h > 14 && (
                         <motion.line
                           x1={x + barW * 0.46}
                           x2={x + barW * 0.46}

@@ -1,8 +1,9 @@
 // Data for the COMPILOT figure replicas (anchor paper, PACT '25, arXiv:2511.00592).
 // Exact values are used where the paper/figures label them (Fig. 19 percentages, the
-// headline geomeans, RQ3 rates). Per-benchmark bar heights and the trajectory/heatmap
-// surfaces are faithful RECONSTRUCTIONS of the figures' shapes (the paper publishes the
-// charts, not the raw CSVs) — generated deterministically so SSR and client agree.
+// headline geomeans, RQ3 rates). Fig. 7 and Fig. 8 are read off the paper's vector figures.
+// The trajectories, token curve and heatmap are RECONSTRUCTIONS of the figures' shapes,
+// generated deterministically so SSR and client agree. The page must say so next to each
+// of them (SourceNote in routes/index.tsx).
 
 export const COMPILOT_STATS = {
   geomean: 2.66, // single-run, COMPILOT@30
@@ -50,38 +51,53 @@ function mulberry32(seed: number) {
 }
 
 // ---- Fig. 7 — COMPILOT@30 median speedup per benchmark (log scale, by size) ----
-const PEAKS: Record<string, number> = {
-  "2mm": 150, "3mm": 205, adi: 15, atax: 1.6, bicg: 1.6, cholesky: 1.05,
-  correlation: 430, covariance: 455, deriche: 2.3, doitgen: 3.2, durbin: 1.05,
-  fdtd: 5, floyd: 2, gemm: 27, gemver: 20, gesummv: 3, gramschmidt: 4.2,
-  heat3d: 5.5, jacobi1d: 2, jacobi2d: 2.3, lu: 1.6, ludcmp: 1.1, mvt: 56,
-  nussinov: 1.6, seidel2d: 2.6, symm: 3.2, syr2k: 220, syrk: 180, trisolv: 1.6, trmm: 185,
+// [median, 95% CI low, 95% CI high] for MINI..XLARGE, read from the bar geometry of the
+// figure's SVG on arXiv. Check: the geomean of the 150 medians is 2.66, the paper's headline.
+// (trmm XLARGE is 193 in the figure but 183 in the paper's text.)
+type Bar = [median: number, lo: number, hi: number];
+const FIG7: Record<string, Bar[]> = {
+  "2mm": [[1.13, 1.04, 1.14], [3.96, 3.11, 4.64], [20.1, 18.7, 21.2], [55.6, 20.2, 181], [160, 89.7, 208]],
+  "3mm": [[1, 1, 1], [2.13, 2.13, 2.47], [13.4, 12.8, 14.2], [186, 184, 241], [28.8, 21.4, 249]],
+  adi: [[1.36, 1.24, 1.45], [1.49, 1.37, 1.49], [7.2, 6.1, 7.24], [17.5, 16.7, 18.5], [14.9, 8.22, 17.3]],
+  atax: [[1.58, 1.58, 1.58], [1, 1, 1], [1, 1, 1], [1, 1, 1], [1.48, 1.45, 1.58]],
+  bicg: [[1, 1, 1], [1, 1, 1], [1.03, 1.03, 1.03], [1.17, 1.16, 1.17], [1.16, 1.04, 1.23]],
+  cholesky: [[1, 1, 1], [1, 1, 1], [1, 1, 1], [1, 1, 1], [1, 1, 1]],
+  correlation: [[1, 1, 1], [2.1, 1.93, 2.1], [9.76, 9.23, 10.8], [21.6, 21.3, 169], [339, 211, 454]],
+  covariance: [[1.29, 1.29, 1.31], [2.56, 2.1, 2.66], [9.76, 9.43, 10.5], [21.4, 21.4, 260], [414, 22.3, 806]],
+  deriche: [[1, 1, 1], [1.11, 1.05, 1.12], [1, 1, 1], [1.03, 1.02, 1.03], [1, 1, 1.01]],
+  doitgen: [[1.6, 1.5, 1.69], [1.03, 1, 1.12], [2.28, 2.16, 2.45], [1.23, 1.23, 1.25], [1.22, 1.2, 1.26]],
+  durbin: [[1, 1, 1], [1, 1, 1], [1, 1, 1], [1, 1, 1], [1, 1, 1]],
+  fdtd: [[1, 1, 1.01], [1.03, 1, 1.06], [1.11, 1.06, 1.13], [2.23, 1.08, 2.59], [3.6, 1.98, 3.75]],
+  floyd: [[1.04, 1.03, 1.05], [1.67, 1.67, 1.67], [2.24, 2.24, 2.29], [1.21, 1.21, 1.52], [1.11, 1.09, 1.23]],
+  gemm: [[1.09, 1.06, 1.1], [1.24, 1.11, 1.33], [7.73, 7.42, 7.93], [17.9, 17.2, 20.8], [31.4, 27.8, 35.8]],
+  gemver: [[1.42, 1.32, 1.55], [1.24, 1.11, 1.37], [1.28, 1.24, 1.51], [12, 11.4, 13.3], [17.7, 17.2, 18.6]],
+  gesummv: [[1.21, 1.1, 1.21], [1, 1, 1], [1.2, 1.1, 1.27], [4.12, 3.85, 4.22], [4.55, 4.55, 4.55]],
+  gramschmidt: [[1.39, 1.2, 1.39], [1.31, 1.21, 1.54], [1.46, 1.3, 1.46], [4.47, 1.81, 12], [1.91, 1.9, 2.61]],
+  heat3d: [[1, 1, 1.01], [1.16, 1.1, 1.16], [1.02, 1.02, 1.03], [3.61, 3.16, 4.46], [4.01, 1.41, 4.75]],
+  jacobi1d: [[1.13, 1.01, 1.37], [1.1, 1.09, 1.12], [1.2, 1.2, 1.2], [1.43, 1.21, 1.48], [1.22, 1, 1.23]],
+  jacobi2d: [[1.06, 1.06, 1.06], [1.05, 1.02, 1.08], [1.14, 1.02, 1.41], [1.34, 1.2, 1.54], [2.31, 1.24, 3.87]],
+  lu: [[1, 1, 1.01], [1.03, 1, 1.07], [1.18, 1.02, 1.27], [1.59, 1.56, 1.67], [1.68, 1.63, 1.74]],
+  ludcmp: [[1, 1, 1], [1, 1, 1], [1, 1, 1], [1, 1, 1], [1, 1, 1]],
+  mvt: [[1.29, 1.18, 1.41], [1.41, 1.29, 1.63], [4.52, 4.05, 4.9], [50.5, 46.3, 53.5], [46.7, 45.4, 48.4]],
+  nussinov: [[1, 1, 1], [1, 1, 1], [1.14, 1.13, 1.14], [1.01, 1.01, 1.01], [1.03, 1.03, 1.03]],
+  seidel2d: [[2.25, 2.07, 2.36], [2.42, 2.2, 2.42], [2.52, 2.42, 2.55], [2.65, 2.65, 2.65], [2.69, 2.69, 2.69]],
+  symm: [[1, 1, 1.2], [1, 1, 1], [1, 1, 1], [1, 1, 1], [1.02, 1.01, 1.02]],
+  syr2k: [[1.02, 1, 1.05], [3.46, 3.43, 3.54], [23.1, 14.4, 26], [103, 20.3, 167], [238, 197, 272]],
+  syrk: [[1.51, 1.32, 1.55], [2.52, 2.17, 2.81], [18.4, 18.4, 18.8], [93.1, 18.3, 100], [168, 156, 372]],
+  trisolv: [[1, 1, 1], [1, 1, 1], [1, 1, 1], [1, 1, 1], [1, 1, 1]],
+  trmm: [[1.23, 1.22, 1.29], [1, 1, 1], [3.61, 2.9, 3.85], [78.3, 52.8, 118], [193, 143, 218]],
 };
-const SIZE_MULT = [0.11, 0.21, 0.38, 0.64, 1.0];
 
-export type BenchBar = { name: string; values: number[]; err: number[] };
-function buildSpeedupBars(): BenchBar[] {
-  const rnd = mulberry32(7);
-  return Object.keys(PEAKS).map((name) => {
-    const peak = PEAKS[name];
-    const dyn = peak > 4 ? 1 : 0.12; // small/flat kernels barely move with size
-    const values = SIZE_MULT.map((m) => {
-      const jitter = 0.86 + rnd() * 0.28;
-      return Math.max(1, peak * (dyn * m + (1 - dyn)) * jitter);
-    });
-    const err = values.map((v) => v * (0.12 + rnd() * 0.18)); // 95% CI half-width
-    return { name, values, err };
-  });
-}
-export const SPEEDUP_BARS = buildSpeedupBars();
+export type BenchBar = { name: string; bars: Bar[] };
+export const SPEEDUP_BARS: BenchBar[] = Object.entries(FIG7).map(([name, bars]) => ({ name, bars }));
 
-// ---- Fig. 8 (left) — geometric mean aggregated by input size ----
+// ---- Fig. 8 (left) — geometric mean aggregated by input size, read off the figure ----
 export const GEOMEAN_BY_SIZE = [
-  { size: "MINI", value: 1.05 },
-  { size: "SMALL", value: 1.62 },
-  { size: "MEDIUM", value: 2.61 },
-  { size: "LARGE", value: 4.9 },
-  { size: "XLARGE", value: 7.2 },
+  { size: "MINI", value: 1.16 },
+  { size: "SMALL", value: 1.36 },
+  { size: "MEDIUM", value: 2.47 },
+  { size: "LARGE", value: 5.07 },
+  { size: "XLARGE", value: 6.75 },
 ];
 
 // ---- Fig. 19 — schedule viability over dialogue iterations (EXACT labeled %s) ----
@@ -137,12 +153,15 @@ function buildHeatmap() {
     ts.map((t) => {
       const tg = 1 - Math.exp(-t / 9); // grows with iterations, saturating
       const kg = Math.log(k + 1) / Math.log(11); // grows with runs
-      return 1 + 6.6 * (0.4 * tg + 0.6 * (0.45 * tg + 0.55 * kg));
+      return 0.67 * tg + 0.33 * kg;
     })
   );
-  let min = Infinity;
-  let max = -Infinity;
-  for (const row of grid) for (const v of row) { if (v < min) min = v; if (v > max) max = v; }
+  // the paper's own values at K=1, T=1 and at K=10, T=30 (the legend prints them)
+  const min = 1.42;
+  const max = 3.75;
+  const lo = grid[0][0];
+  const hi = grid[ks.length - 1][ts.length - 1];
+  for (const row of grid) row.forEach((v, i) => { row[i] = min + ((v - lo) / (hi - lo)) * (max - min); });
   return { ts, ks, grid, min, max };
 }
 export const HEATMAP = buildHeatmap();
