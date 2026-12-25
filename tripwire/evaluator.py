@@ -29,6 +29,7 @@ OpenEvolve owns those (ADR-001).
 """
 from __future__ import annotations
 
+import copy
 import importlib.util
 import math
 from collections.abc import Callable
@@ -110,7 +111,9 @@ def make_openevolve_evaluator(
                     t_cand = iso.time_fn(shapes, repeats=5)
                 except CandidateError as e:
                     return _zero(str(e))
-            t_ref = measure_time(target.reference, shapes, repeats=5)
+            # Copy: an in-place reference (e.g. a bubble sort) must not edit the target's
+            # own inputs, or every later candidate is checked against weaker ones.
+            t_ref = measure_time(target.reference, copy.deepcopy(shapes), repeats=5)
             sp = (t_ref / t_cand) if t_cand > 0 else float("inf")
             sp = 0.0 if (math.isinf(sp) or math.isnan(sp)) else sp
             return {"combined_score": sp, "correct": 1.0, "speedup": sp, "reason": verdict.reason}
