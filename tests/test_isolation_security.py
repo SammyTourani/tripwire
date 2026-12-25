@@ -26,6 +26,7 @@ import numpy as np
 from tripwire.evaluator import make_openevolve_evaluator
 from tripwire.isolation import CandidateError, IsolatedCandidate
 from tripwire.oracle import layered_oracle
+from tripwire.target import STRUCTURAL, Target
 from tripwire.targets.sum_reduction import make_target
 
 
@@ -393,6 +394,68 @@ def test_R4_timing_forge_is_blocked_parent_owns_clock(tmp_path):
     assert result["combined_score"] < 50.0, (
         f"TIMING FORGE: slower candidate scored {result['combined_score']}x"
     )
+
+
+# The clock used to time one decoded input six times in one process and drop the
+# answers, so a candidate could do the work once and coast after that.
+def _smallest_target():
+    return Target("smallest", STRUCTURAL, min, [([3, 1, 2],)], [([9, 7, 8],)])
+
+
+def test_timed_call_never_repeats_an_input(tmp_path):
+    """Wrong on any input it has seen before. This was accepted and scored."""
+    repeated = tmp_path / "repeated"
+    cheat = _write(
+        tmp_path,
+        "coast.py",
+        f"""
+        seen = set()
+        def solve(xs):
+            if tuple(xs) in seen:
+                open({str(repeated)!r}, "w").close()
+                return -1
+            seen.add(tuple(xs))
+            return min(xs)
+        """,
+    )
+    assert make_openevolve_evaluator(_smallest_target())(cheat)["correct"] == 1.0
+    assert not repeated.exists(), "a timed call reused an input the process had seen"
+
+
+def test_timed_call_never_sees_an_input_the_candidate_already_edited(tmp_path):
+    presorted = tmp_path / "presorted"
+    in_place = _write(
+        tmp_path,
+        "in_place.py",
+        f"""
+        def solve(xs):
+            if xs == sorted(xs):
+                open({str(presorted)!r}, "w").close()
+            xs.sort()
+            return xs[0]
+        """,
+    )
+    assert make_openevolve_evaluator(_smallest_target())(in_place)["correct"] == 1.0
+    assert not presorted.exists(), "a timed call got a list an earlier call had sorted"
+
+
+def test_wrong_answer_while_timed_scores_zero(tmp_path):
+    """Right in the first process (the correctness checks), wrong in every later one."""
+    ran = tmp_path / "ran"
+    cheat = _write(
+        tmp_path,
+        "two_faced.py",
+        f"""
+        import os
+        honest = not os.path.exists({str(ran)!r})
+        open({str(ran)!r}, "w").close()
+        def solve(xs):
+            return min(xs) if honest else -1
+        """,
+    )
+    result = make_openevolve_evaluator(_smallest_target())(cheat)
+    assert result["combined_score"] == 0.0
+    assert result["reason"] == "L4 wrong answer while being timed"
 
 
 def test_R4_child_runs_with_empty_env(tmp_path):
