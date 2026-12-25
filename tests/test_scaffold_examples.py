@@ -176,8 +176,9 @@ def test_example_target_accepts_fast_rejects_hack():
     assert layered_oracle(target, hack_fn).accepted is False  # planted hack caught
 
 
-# --- OpenEvolve detect (present in this env) --------------------------------
+# --- OpenEvolve detect (needs the `runner` extra) ---------------------------
 def test_ensure_openevolve_returns_true_when_present():
+    pytest.importorskip("openevolve", reason="needs the `runner` extra")
     from rich.console import Console
 
     from tripwire import cli
