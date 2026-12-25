@@ -6,11 +6,19 @@ generation, and config validation. The live loop is exercised separately.
 """
 from __future__ import annotations
 
+import importlib.util
+
 import pytest
 
 from tripwire import optimize as opt
 from tripwire.target import STRUCTURAL, Target
 from tripwire.targets.sum_reduction import make_target
+
+# build_config checks for OpenEvolve before anything else, so without the `runner`
+# extra every call raises "not installed" and these tests would prove nothing.
+needs_openevolve = pytest.mark.skipif(
+    importlib.util.find_spec("openevolve") is None, reason="needs the `runner` extra"
+)
 
 
 # --- load_target ------------------------------------------------------------
@@ -78,17 +86,19 @@ def test_write_evaluator_file(tmp_path):
 
 
 # --- build_config (validates env; no network) -------------------------------
+@needs_openevolve
 def test_build_config_requires_key(monkeypatch):
     monkeypatch.delenv("OPENAI_API_KEY", raising=False)
     monkeypatch.setenv("OPENEVOLVE_MODEL", "some-model")
-    with pytest.raises(opt.OptimizeError):
+    with pytest.raises(opt.OptimizeError, match="OPENAI_API_KEY is not set"):
         opt.build_config(3)
 
 
+@needs_openevolve
 def test_build_config_requires_model(monkeypatch):
     monkeypatch.setenv("OPENAI_API_KEY", "k")
     monkeypatch.delenv("OPENEVOLVE_MODEL", raising=False)
-    with pytest.raises(opt.OptimizeError):
+    with pytest.raises(opt.OptimizeError, match="OPENEVOLVE_MODEL is not set"):
         opt.build_config(3)
 
 
@@ -173,22 +183,25 @@ def test_derive_handles_multiline_parenthesized_imports(tmp_path):
 
 
 # --- regression: build_config temperature + evaluator_models -----------------
+@needs_openevolve
 def test_build_config_rejects_bad_temperature(monkeypatch):
     monkeypatch.setenv("OPENAI_API_KEY", "k")
     monkeypatch.setenv("OPENEVOLVE_MODEL", "m")
     monkeypatch.setenv("OPENEVOLVE_TEMPERATURE", "warm")
-    with pytest.raises(opt.OptimizeError):
+    with pytest.raises(opt.OptimizeError, match="must be a number"):
         opt.build_config(3)
 
 
+@needs_openevolve
 def test_build_config_rejects_nonfinite_temperature(monkeypatch):
     monkeypatch.setenv("OPENAI_API_KEY", "k")
     monkeypatch.setenv("OPENEVOLVE_MODEL", "m")
     monkeypatch.setenv("OPENEVOLVE_TEMPERATURE", "inf")
-    with pytest.raises(opt.OptimizeError):
+    with pytest.raises(opt.OptimizeError, match="must be a finite number"):
         opt.build_config(3)
 
 
+@needs_openevolve
 def test_build_config_sets_evaluator_models(monkeypatch):
     monkeypatch.setenv("OPENAI_API_KEY", "k")
     monkeypatch.setenv("OPENEVOLVE_MODEL", "m")
