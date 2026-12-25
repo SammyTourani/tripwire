@@ -29,14 +29,15 @@ OpenEvolve owns those (ADR-001).
 """
 from __future__ import annotations
 
+import copy
 import importlib.util
 import math
 from collections.abc import Callable
 
 from tripwire.isolation import DEFAULT_TIMEOUT, CandidateError, IsolatedCandidate
-from tripwire.measure import measure_time
+from tripwire.measure import close_equal, exact_equal, measure_time
 from tripwire.oracle import layered_oracle
-from tripwire.target import Target
+from tripwire.target import STRUCTURAL, Target
 
 # The candidate program must expose its optimized implementation under one of
 # these names. `solve` is the canonical entrypoint; we fall back to a function
@@ -106,8 +107,10 @@ def make_openevolve_evaluator(
                     return _zero(verdict.reason)
                 # Speedup: time the candidate inside the sandbox vs the reference here.
                 shapes = target.canonical_args + target.withheld_args
+                same = exact_equal if target.kind == STRUCTURAL else close_equal
+                want = [target.reference(*args) for args in copy.deepcopy(shapes)]
                 try:
-                    t_cand = iso.time_fn(shapes, repeats=5)
+                    t_cand = iso.time_fn(shapes, check=lambda i, got: same(want[i], got))
                 except CandidateError as e:
                     return _zero(str(e))
             t_ref = measure_time(target.reference, shapes, repeats=5)

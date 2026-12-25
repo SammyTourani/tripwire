@@ -1,0 +1,32 @@
+name: Tests
+
+on:
+  pull_request:
+    paths-ignore: ['site/**', 'viz/**']
+  push:
+    branches: [main]
+    paths-ignore: ['site/**', 'viz/**']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  python:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      # runner = OpenEvolve; without it six optimize tests are skipped.
+      - run: pip install -e ".[dev,runner]"
+      - run: ruff check .
+      - run: pytest --durations=10
+        if: success() || failure()

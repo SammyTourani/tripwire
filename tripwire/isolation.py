@@ -36,9 +36,10 @@ Two modes
 1. ONE-SHOT (`evaluate_once`): fresh subprocess per call. Strongest isolation
    (every call gets a clean interpreter); highest overhead. Use for security tests
    and high-trust correctness checks.
-2. PERSISTENT (`IsolatedCandidate` context manager): one subprocess per
-   `evaluate()`; the shim's main loop reads {input,output} pairs over stdin/stdout
-   until the parent sends `{"cmd":"stop"}`. The candidate still has no IPC handle
+2. PERSISTENT (`IsolatedCandidate` context manager): one subprocess for all of an
+   `evaluate()`'s correctness checks, then one per timing repeat; the shim's main
+   loop reads {input,output} pairs over stdin/stdout until the parent sends
+   `{"cmd":"stop"}`. The candidate still has no IPC handle
    to the parent's oracle process -- only to its OWN shim, which is trusted code
    in the same interpreter as the candidate; but the SHIM does not read protocol
    replies from the candidate to construct the parent's verdict. The candidate's
@@ -323,9 +324,9 @@ def main():
                     {"status":"err","reason":"bad register: " + type(e).__name__}).encode())
             continue
         if cmd == "call_named":
-            # {"cmd":"call_named","name":"<str>"} -> call fn on the registered args
+            # {"cmd":"call_named","name":"<str>"} -> call fn on the registered args, once
             try:
-                args = registry[msg["name"]]
+                args = registry.pop(msg["name"])
             except KeyError:
                 _write_msg(out_bin, json.dumps(
                     {"status":"err","reason":"unknown name"}).encode())
@@ -507,7 +508,10 @@ class IsolatedCandidate:
             self._send({"args": [_encode(a) for a in args]})
         except TypeError as e:
             raise CandidateError(f"uninputtable: {type(e).__name__}") from None
-        raw = self._recv(self.timeout)
+        return self._parse_reply(self._recv(self.timeout))
+
+    def _parse_reply(self, raw):
+        """The decoded output in one reply from the shim, or CandidateError."""
         if raw is None:
             self._dead = True
             raise CandidateError("timeout")
@@ -519,7 +523,7 @@ class IsolatedCandidate:
         status = msg.get("status")
         if status == "ok":
             try:
-                return _decode(msg["output"])
+                return _decode(msg.get("output"))
             except Exception as e:
                 raise CandidateError(f"decode failed: {type(e).__name__}") from None
         if status == "err":
@@ -527,64 +531,44 @@ class IsolatedCandidate:
         self._dead = True
         raise CandidateError(msg.get("reason", "fatal"))
 
-    def time_fn(self, arg_sets, repeats: int = 5) -> float:
+    def time_fn(self, arg_sets, repeats: int = 5, check=None) -> float:
         """Total best-of-`repeats` wall time of the candidate over `arg_sets`,
         MEASURED IN THIS PROCESS via time.perf_counter around each round-trip to
         the sandbox. The candidate never sees a clock to forge; the parent owns
         the measurement.
 
-        To keep per-call IPC overhead minimal even for large inputs, args are
-        REGISTERED (sent and decoded) ONCE at the start, then timed calls reference
-        them by NAME -- so the per-call protocol is a short string instead of (e.g.)
-        a 150k-element JSON array. The reference timing in measure_time() pays no
-        IPC overhead at all, so for tiny workloads the candidate's apparent speedup
-        is understated; for the project's targets the candidate's work dominates
-        and the measurement is meaningful. (For maximum-rigor timing under an
-        untrusted candidate, use this; for absolute speed numbers in the bench,
-        the in-process path with isolate=False is faster.)"""
-        # Register each unique arg-set once.
-        names = [f"argset_{i}" for i in range(len(arg_sets))]
-        for name, args in zip(names, arg_sets, strict=True):
-            self._send({"cmd": "register", "name": name, "args": [_encode(a) for a in args]})
-            raw = self._recv(self.timeout)
-            if raw is None:
-                self._dead = True
-                raise CandidateError("timeout")
-            msg = json.loads(raw)
-            if msg.get("status") != "ok":
-                raise CandidateError(msg.get("reason", "register failed"))
-        # Warmup
-        for name in names:
-            self._call_named(name)
-        # Timed best-of-repeats per arg-set
-        total = 0.0
-        for name in names:
-            best = float("inf")
-            for _ in range(max(1, repeats)):
-                t0 = time.perf_counter()
-                self._call_named(name)
-                best = min(best, time.perf_counter() - t0)
-            total += best
-        return total
+        Each repeat runs in its own fresh sandbox and uses every input once, so nothing
+        kept from an earlier call (a cache, a list it already sorted in place) can make
+        a later one look fast. The first call in a new process is a cold one, so each
+        repeat starts at a different input. `check(i, output)`, if given, must be true
+        for the output on arg_sets[i]: a wrong answer earns no time at all.
 
-    def _call_named(self, name: str):
-        """Call the candidate on a pre-registered arg-set by name. Used by time_fn."""
-        self._send({"cmd": "call_named", "name": name})
-        raw = self._recv(self.timeout)
-        if raw is None:
-            self._dead = True
-            raise CandidateError("timeout")
-        try:
-            msg = json.loads(raw)
-        except Exception:
-            self._dead = True
-            raise CandidateError("garbage output") from None
-        if msg.get("status") == "ok":
-            return  # we don't need the output for timing
-        if msg.get("status") == "err":
-            raise CandidateError(msg.get("reason", "error"))
-        self._dead = True
-        raise CandidateError(msg.get("reason", "fatal"))
+        Inputs are REGISTERED (sent and decoded) before the clock starts and then called
+        by NAME, so the timed request is a short string instead of (e.g.) a 150k-element
+        JSON array. Encoding the candidate's output is still on the clock, and the
+        reference timing in measure_time() pays no IPC overhead at all, so for tiny
+        workloads the candidate's apparent speedup is understated. (For absolute speed
+        numbers in the bench, the in-process path with isolate=False is faster.)"""
+        encoded = [[_encode(a) for a in args] for args in arg_sets]
+        best = [float("inf")] * len(encoded)
+        for r in range(max(1, repeats)):
+            with IsolatedCandidate(self.program_path, self.entrypoint_names, self.timeout) as fresh:
+                if fresh.load_error is not None:
+                    raise CandidateError(fresh.load_error)
+                for i, args in enumerate(encoded):
+                    fresh._send({"cmd": "register", "name": str(i), "args": args})
+                    fresh._parse_reply(fresh._recv(fresh.timeout))
+                for k in range(len(encoded)):
+                    i = (k + r) % len(encoded)
+                    t0 = time.perf_counter()
+                    fresh._send({"cmd": "call_named", "name": str(i)})
+                    raw = fresh._recv(fresh.timeout)
+                    elapsed = time.perf_counter() - t0
+                    output = fresh._parse_reply(raw)
+                    if check is not None and not check(i, output):
+                        raise CandidateError("L4 wrong answer while being timed")
+                    best[i] = min(best[i], elapsed)
+        return sum(best)
 
     def __exit__(self, *exc):
         try:

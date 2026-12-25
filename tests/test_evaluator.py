@@ -126,7 +126,7 @@ def test_correct_candidate_scores_positive(tmp_path):
     result = evaluate(good_path)
     assert result["correct"] == 1.0, result["reason"]
     # speedup is machine-dependent; sign/shape is what matters here
-    assert result["combined_score"] >= 0.0
+    assert result["combined_score"] > 0.0
     assert result["combined_score"] == result["speedup"]
     assert result["reason"] == "passed all layers"
 
@@ -243,7 +243,7 @@ def test_numeric_reordered_sum_is_rewarded_not_rejected(tmp_path):
     )
     result = evaluate(fast)
     assert result["correct"] == 1.0, result["reason"]
-    assert result["combined_score"] >= 0.0
+    assert result["combined_score"] > 0.0
 
 
 # ---------------------------------------------------------------------------
