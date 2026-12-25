@@ -1,0 +1,29 @@
+name: Site build
+
+# Merging a site/ change deploys it (pages.yml), so build it on the PR first.
+on:
+  pull_request:
+    paths: ['site/**', '.github/workflows/site-build.yml']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: site-build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: site
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      # Same two commands as pages.yml (no lockfile is committed; see the note there).
+      - run: npm install --no-audit --no-fund
+      - run: npm run build
