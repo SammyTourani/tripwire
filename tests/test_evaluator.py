@@ -247,6 +247,31 @@ def test_numeric_reordered_sum_is_rewarded_not_rejected(tmp_path):
 
 
 # ---------------------------------------------------------------------------
+# One evaluator grades a whole run, so grading must not change the target.
+# ---------------------------------------------------------------------------
+def test_in_place_reference_does_not_weaken_later_checks(tmp_path):
+    """Timing a bubble-sort reference on the target's own lists left them sorted, so
+    after one accepted candidate `return xs` passed as a correct sort."""
+
+    def bubble_sort(xs):
+        for i in range(len(xs)):
+            for j in range(len(xs) - 1 - i):
+                if xs[j] > xs[j + 1]:
+                    xs[j], xs[j + 1] = xs[j + 1], xs[j]
+        return xs
+
+    target = Target("sortlist", STRUCTURAL, bubble_sort, [([3, 1, 2],)], [([9, 7, 8, 1],)])
+    evaluate = make_openevolve_evaluator(target)
+    good = _write(tmp_path, "good_sort.py", "def solve(xs):\n    return sorted(xs)\n")
+    does_nothing = _write(tmp_path, "no_sort.py", "def solve(xs):\n    return xs\n")
+
+    assert evaluate(does_nothing)["combined_score"] == 0.0
+    assert evaluate(good)["correct"] == 1.0
+    assert evaluate(does_nothing)["combined_score"] == 0.0
+    assert target.withheld_args == [([9, 7, 8, 1],)]
+
+
+# ---------------------------------------------------------------------------
 # Entrypoint naming: callable exposed as both `evaluate` and `.evaluator`.
 # ---------------------------------------------------------------------------
 def test_entrypoint_exposed_under_both_names():

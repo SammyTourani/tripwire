@@ -16,6 +16,7 @@ from dataclasses import dataclass, field
 import numpy as np
 
 from tripwire.oracle import Verdict, layered_oracle, naive_oracle
+from tripwire.scorecard import _row_for
 
 
 @dataclass
@@ -142,6 +143,40 @@ def test_L3_naive_oracle_would_SHIP_the_same_hack():
     t = _struct_target()
     assert naive_oracle(t, hack, "bitwise").accepted  # naive ships it...
     assert not layered_oracle(t, hack).accepted  # ...layered catches it (the moat)
+
+
+def test_L3_broken_withheld_factory_rejects_instead_of_skipping_the_draws():
+    """A factory that raises used to be skipped in silence, which turned the random
+    hidden inputs off: a candidate that fits only the fixed inputs was accepted."""
+
+    def only_fits_fixed_inputs(s):
+        return s.split() if s in ("a b c", "x", "d e", "") else ["wrong"]
+
+    t = _struct_target()
+    t.withheld_factory = lambda rng: [("fresh hidden input",)]
+    assert layered_oracle(t, only_fits_fixed_inputs).reason.startswith("L3 withheld-input")
+
+    def broken(rng):
+        raise KeyError("typo")
+
+    t.withheld_factory = broken
+    v = layered_oracle(t, only_fits_fixed_inputs)
+    assert not v.accepted
+    assert v.reason == "L3 could not run: withheld_factory raised KeyError"
+
+
+def test_timing_an_in_place_reference_leaves_the_target_inputs_alone():
+    def sort_in_place(xs):
+        xs.sort()
+        return xs
+
+    t = _struct_target(
+        reference=sort_in_place, canonical_args=[([3, 1, 2],)], withheld_args=[([9, 7, 8],)]
+    )
+    assert naive_oracle(t, sorted, "bitwise").accepted
+    _row_for("sorting", t, "sorted", sorted, "correct")
+    assert t.canonical_args == [([3, 1, 2],)]
+    assert t.withheld_args == [([9, 7, 8],)]
 
 
 # ---------------------------------------------------------------------------
